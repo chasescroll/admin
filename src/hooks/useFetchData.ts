@@ -1,16 +1,24 @@
-import { fetchSecureData, fetchUnsecureData } from "@/helpers/services/api";
-import { useQuery } from "@tanstack/react-query"; 
+import { useQuery } from "@tanstack/react-query"
+import {
+  fetchPublicData,
+  fetchSecureData,
+  type QueryParams,
+} from "@/services/api"
 
-export const useFetchData = <T>(endpoint: string, name: string, params?: any) => {
-    return useQuery({
-        queryKey: [name, endpoint],
-        queryFn: () => fetchSecureData<T>(endpoint, params),
-    })
-};
+export function useFetchData<T>(
+  endpoint: string,
+  queryName: string,
+  params?: QueryParams
+) {
+  return useQuery<T>({
+    queryKey: [queryName, endpoint, params],
+    queryFn: () => fetchSecureData<T>(endpoint, params),
+  })
+}
 
-export const useUnsecureFetchData = <T>(endpoint: string, name: string) => {
-    return useQuery({
-        queryKey: [name, endpoint],
-        queryFn: () => fetchUnsecureData<T>(endpoint),
-    })
-};
+export function usePublicFetchData<T>(endpoint: string, queryName: string) {
+  return useQuery<T>({
+    queryKey: [queryName, endpoint],
+    queryFn: () => fetchPublicData<T>(endpoint),
+  })
+}
