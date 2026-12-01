@@ -7,7 +7,7 @@ interface CustomButtonProps extends React.ComponentProps<typeof Button> {
   loadingText?: string
 }
 
-export function CustomButton({
+export default function CustomButton({
   children,
   isLoading = false,
   loadingText = "Loading...",
