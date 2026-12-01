@@ -2,7 +2,7 @@ import type { LucideIcon } from "lucide-react"
 import { TrendingDown, TrendingUp } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { SelectOption } from "@/constants/filters"
-import { CustomSelect } from "./CustomSelect"
+import CustomSelect from "./CustomSelect"
 
 export type StatTone = "brand" | "emerald" | "amber" | "rose" | "sky" | "violet"
 

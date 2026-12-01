@@ -20,7 +20,7 @@ interface CustomSelectProps {
   className?: string
 }
 
-export function CustomSelect({
+export default function CustomSelect({
   placeholder,
   options,
   label,
