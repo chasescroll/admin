@@ -135,7 +135,7 @@ export function UserTable({ compact = false }: UserTableProps) {
                     {user.email}
                   </TableCell>
                   <TableCell className="text-sm text-slate-600">
-                    0 Events
+                    <UserEventCountCell userId={user.userId} />
                   </TableCell>
                   <TableCell className="text-sm text-slate-600">
                     0 Posts
@@ -168,5 +168,25 @@ export function UserTable({ compact = false }: UserTableProps) {
         />
       </DataState>
     </div>
+  )
+}
+
+function UserEventCountCell({ userId }: { userId?: string }) {
+  const { data, isLoading } = useFetchData<number>(
+    userId ? API_ENDPOINTS.EVENTS_USER_COUNT(userId) : "",
+    "user-event-count",
+    undefined,
+    { enabled: Boolean(userId) }
+  )
+
+  if (isLoading) {
+    return <span className="text-slate-400">...</span>
+  }
+
+  const count = typeof data === "number" ? data : 0
+  return (
+    <span>
+      {count.toLocaleString()} {count === 1 ? "Event" : "Events"}
+    </span>
   )
 }

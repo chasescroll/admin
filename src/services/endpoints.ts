@@ -16,6 +16,7 @@ export const API_ENDPOINTS = {
   EVENTS: "/events/events",
   EVENTS_PAST: "/events/get-past-events",
   EVENTS_ADMIN_ANALYTICS: "/events/admin-analytics",
+  EVENTS_USER_COUNT: (userId: string) => `/events/get-event-count/${userId}`,
   EVENTS_DELETE: (eventId: string) => `/events/delete-event/${eventId}`,
 
   // Groups / Communities
@@ -23,10 +24,15 @@ export const API_ENDPOINTS = {
   GROUPS_ADMIN_ANALYTICS: "/group/admin/analytics/get-total",
   GROUPS_ADMIN_SUSPEND: (groupId: string) => `/group/admin/suspend-group/${groupId}`,
 
-  // Booking / Businesses
+  // Booking / Businesses (Services, Products, Rentals)
   BUSINESS_ADMIN_SEARCH: "/business-service/admin/search",
   BUSINESS_ADMIN_SUSPEND: (businessId: string) =>
     `/business-service/admin/suspend/${businessId}`,
+  PRODUCTS_ADMIN_SEARCH: "/products/admin/search",
+  PRODUCTS_ADMIN_SUSPEND: (productId: string) =>
+    `/products/suspend/${productId}`,
+  RENTALS_ADMIN_SEARCH: "/rental/admin/search",
+  RENTALS_ADMIN_SUSPEND: (rentalId: string) => `/rental/suspend/${rentalId}`,
   BOOKING_ADMIN_ANALYTICS: "/booking/admin/analytics",
   BOOKING_ADMIN_REVENUE: "/booking/admin/revenue",
 
