@@ -35,10 +35,18 @@ export function UserDetailDrawer({ user }: UserDetailDrawerProps) {
   )
   const queryClient = useQueryClient()
 
+  const { data: eventCount } = useFetchData<number>(
+    user.userId ? API_ENDPOINTS.EVENTS_USER_COUNT(user.userId) : "",
+    "user-event-count",
+    undefined,
+    { enabled: Boolean(user.userId) }
+  )
+
   const { data: eventData, isLoading } = useFetchData<IPagination<IEvent>>(
     API_ENDPOINTS.EVENTS,
     "user-events",
-    { createdBy: user.userId }
+    { createdBy: user.userId },
+    { enabled: Boolean(user.userId) }
   )
 
   const { mutate: applyModeration, isPending } = useMutation({
@@ -68,8 +76,13 @@ export function UserDetailDrawer({ user }: UserDetailDrawerProps) {
   const fullName =
     `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || user.username
 
+  const resolvedEventCount =
+    typeof eventCount === "number"
+      ? eventCount
+      : (eventData?.totalElements ?? 0)
+
   const summaryStats = [
-    { label: "Events", value: eventData?.totalElements ?? 0 },
+    { label: "Events", value: resolvedEventCount },
     { label: "Communities", value: 0 },
     { label: "Fundraising", value: 0 },
     { label: "Reports", value: 0 },
@@ -139,7 +152,7 @@ export function UserDetailDrawer({ user }: UserDetailDrawerProps) {
             Events Created
           </h4>
           <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-brand">
-            {eventData?.totalElements ?? 0} total
+            {resolvedEventCount} total
           </span>
         </div>
 

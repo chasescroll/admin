@@ -19,6 +19,7 @@ import {
   UserAvatar,
 } from "@/components/shared"
 import { EventDetailDrawer } from "./EventDetailDrawer"
+import { UserDetailDrawer } from "@/features/users/components/UserDetailDrawer"
 
 export function EventTable() {
   const [page, setPage] = useState(0)
@@ -127,12 +128,32 @@ export function EventTable() {
                       {event.eventName}
                     </TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-2.5">
-                        <UserAvatar user={event.createdBy} size="sm" />
-                        <span className="text-sm text-slate-700">
-                          {organizer}
-                        </span>
-                      </div>
+                      {event.createdBy ? (
+                        <DetailDrawer
+                          title="User Profile"
+                          description="Inspect organizer details, event count, and created events"
+                          trigger={
+                            <button
+                              type="button"
+                              className="group flex cursor-pointer items-center gap-2.5 text-left"
+                            >
+                              <UserAvatar user={event.createdBy} size="sm" />
+                              <span className="text-sm font-medium text-slate-700 transition-colors group-hover:text-brand group-hover:underline">
+                                {organizer}
+                              </span>
+                            </button>
+                          }
+                        >
+                          <UserDetailDrawer user={event.createdBy} />
+                        </DetailDrawer>
+                      ) : (
+                        <div className="flex items-center gap-2.5">
+                          <UserAvatar user={event.createdBy} size="sm" />
+                          <span className="text-sm text-slate-700">
+                            {organizer}
+                          </span>
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell className="text-sm text-slate-600">
                       {formatDate(event.startDate)}
