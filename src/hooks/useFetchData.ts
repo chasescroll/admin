@@ -8,11 +8,13 @@ import {
 export function useFetchData<T>(
   endpoint: string,
   queryName: string,
-  params?: QueryParams
+  params?: QueryParams,
+  options?: { enabled?: boolean }
 ) {
   return useQuery<T>({
     queryKey: [queryName, endpoint, params],
     queryFn: () => fetchSecureData<T>(endpoint, params),
+    enabled: options?.enabled ?? true,
   })
 }
 
