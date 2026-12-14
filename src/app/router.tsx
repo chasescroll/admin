@@ -1,21 +1,46 @@
 import { lazy, Suspense } from "react"
-import {
-  createBrowserRouter,
-  Navigate,
-} from "react-router-dom"
+import { createBrowserRouter, Navigate } from "react-router-dom"
 import { Loader2 } from "lucide-react"
 import { DashboardLayout } from "@/components/layout"
 import { ProtectedRoute } from "@/features/auth/components/ProtectedRoute"
+import { BusinessLayout } from "@/features/business-portal/components/BusinessLayout"
 
 const LoginPage = lazy(() => import("@/features/auth/pages/LoginPage"))
-const DashboardPage = lazy(() => import("@/features/dashboard/pages/DashboardPage"))
+const DashboardPage = lazy(
+  () => import("@/features/dashboard/pages/DashboardPage")
+)
 const UsersPage = lazy(() => import("@/features/users/pages/UsersPage"))
 const AllUsersPage = lazy(() => import("@/features/users/pages/AllUsersPage"))
 const EventsPage = lazy(() => import("@/features/events/pages/EventsPage"))
-const BusinessesPage = lazy(() => import("@/features/businesses/pages/BusinessesPage"))
-const FundraisersPage = lazy(() => import("@/features/fundraisers/pages/FundraisersPage"))
-const CommunitiesPage = lazy(() => import("@/features/communities/pages/CommunitiesPage"))
-const TransactionsPage = lazy(() => import("@/features/transactions/pages/TransactionsPage"))
+const BusinessesPage = lazy(
+  () => import("@/features/businesses/pages/BusinessesPage")
+)
+const FundraisersPage = lazy(
+  () => import("@/features/fundraisers/pages/FundraisersPage")
+)
+const CommunitiesPage = lazy(
+  () => import("@/features/communities/pages/CommunitiesPage")
+)
+const TransactionsPage = lazy(
+  () => import("@/features/transactions/pages/TransactionsPage")
+)
+
+// Business Portal routes
+const BusinessDashboardPage = lazy(
+  () => import("@/features/business-portal/pages/BusinessDashboardPage")
+)
+const ParticipantsPage = lazy(
+  () => import("@/features/business-portal/pages/ParticipantsPage")
+)
+const OnboardParticipantPage = lazy(
+  () => import("@/features/business-portal/pages/OnboardParticipantPage")
+)
+const BusinessProfilePage = lazy(
+  () => import("@/features/business-portal/pages/BusinessProfilePage")
+)
+const ParticipantDetailsPage = lazy(
+  () => import("@/features/business-portal/pages/ParticipantDetailsPage")
+)
 
 function RouteFallback() {
   return (
@@ -71,6 +96,38 @@ export const router = createBrowserRouter([
           {
             path: "transaction",
             element: withSuspense(<TransactionsPage />),
+          },
+        ],
+      },
+      {
+        path: "/business",
+        element: <BusinessLayout />,
+        children: [
+          {
+            index: true,
+            element: withSuspense(<BusinessDashboardPage />),
+          },
+          {
+            path: "participants",
+            children: [
+              { index: true, element: withSuspense(<ParticipantsPage />) },
+              {
+                path: "new",
+                element: withSuspense(<OnboardParticipantPage />),
+              },
+              {
+                path: ":id",
+                element: withSuspense(<ParticipantDetailsPage />),
+              },
+            ],
+          },
+          {
+            path: "onboard",
+            element: withSuspense(<OnboardParticipantPage />),
+          },
+          {
+            path: "profile",
+            element: withSuspense(<BusinessProfilePage />),
           },
         ],
       },

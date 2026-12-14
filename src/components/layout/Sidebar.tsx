@@ -1,4 +1,4 @@
-import { LogOut } from "lucide-react"
+import { ArrowLeftRight, LogOut } from "lucide-react"
 import { useLocation, useNavigate } from "react-router-dom"
 import Cookies from "js-cookie"
 import toast from "react-hot-toast"
@@ -55,6 +55,28 @@ export function Sidebar({ onNavigate }: SidebarProps) {
             Admin Console
           </span>
         </div>
+      </div>
+
+      {/* Super Admin Workspace Switcher */}
+      <div className="px-3.5 pt-4">
+        <button
+          type="button"
+          onClick={() => {
+            navigate("/business")
+            onNavigate?.()
+          }}
+          className="group flex w-full cursor-pointer items-center justify-between rounded-xl border border-indigo-100 bg-indigo-50/60 px-3 py-2 text-left transition-all hover:border-brand/40 hover:bg-indigo-50"
+        >
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold tracking-wider text-brand uppercase">
+              Main Admin
+            </p>
+            <p className="truncate text-[11px] font-medium text-slate-600">
+              Switch to Business Portal
+            </p>
+          </div>
+          <ArrowLeftRight className="h-3.5 w-3.5 shrink-0 text-brand transition-transform group-hover:scale-110" />
+        </button>
       </div>
 
       {/* Navigation groups */}

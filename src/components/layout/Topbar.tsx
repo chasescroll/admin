@@ -1,4 +1,5 @@
-import { Bell, Menu, Search } from "lucide-react"
+import { ArrowLeftRight, Bell, Menu, Search } from "lucide-react"
+import { useNavigate } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 
 interface TopbarProps {
@@ -6,6 +7,7 @@ interface TopbarProps {
 }
 
 export function Topbar({ onOpenMobileMenu }: TopbarProps) {
+  const navigate = useNavigate()
   return (
     <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md sm:px-6">
       <div className="flex items-center gap-3">
@@ -30,6 +32,16 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
       </div>
 
       <div className="flex items-center gap-3">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => navigate("/business")}
+          className="hidden h-9 gap-1.5 rounded-full border-slate-200 px-3.5 text-xs font-semibold text-slate-700 hover:border-brand/40 hover:bg-indigo-50 hover:text-brand sm:inline-flex"
+        >
+          <ArrowLeftRight className="h-3.5 w-3.5 text-brand" />
+          Business Portal
+        </Button>
+
         <button
           type="button"
           aria-label="Notifications"
