@@ -109,11 +109,6 @@ export function VerificationRateCard({
             {pendingCount.toLocaleString()}
           </span>
         </div>
-
-        <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-slate-400">
-          <span>Avg. time to verify</span>
-          <span className="font-bold text-slate-800">2.4 days</span>
-        </div>
       </div>
     </div>
   )

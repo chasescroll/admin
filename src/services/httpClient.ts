@@ -4,6 +4,7 @@ import Cookies from "js-cookie"
 const BASE_URL = import.meta.env.VITE_APP_BASE_URL as string
 
 export const AUTH_TOKEN_COOKIE = "chase_token"
+export const AUTH_USER_ID_COOKIE = "chase_user_id"
 
 export const httpClient = axios.create({
   baseURL: BASE_URL,

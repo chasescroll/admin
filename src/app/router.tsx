@@ -1,6 +1,11 @@
 import { lazy, Suspense } from "react"
-import { createBrowserRouter, Navigate } from "react-router-dom"
-import { Loader2 } from "lucide-react"
+import {
+  createBrowserRouter,
+  Navigate,
+  useRouteError,
+} from "react-router-dom"
+import { AlertTriangle, Loader2, RefreshCw } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { DashboardLayout } from "@/components/layout"
 import { ProtectedRoute } from "@/features/auth/components/ProtectedRoute"
 import { BusinessLayout } from "@/features/business-portal/components/BusinessLayout"
@@ -54,13 +59,46 @@ function withSuspense(element: React.ReactNode) {
   return <Suspense fallback={<RouteFallback />}>{element}</Suspense>
 }
 
+function RouteErrorBoundary() {
+  const error = useRouteError() as Error | undefined
+  const isChunkError =
+    error?.message?.includes("dynamically imported module") ||
+    error?.message?.includes("Failed to fetch")
+
+  return (
+    <div className="flex min-h-[400px] w-full flex-col items-center justify-center p-6 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-600">
+        <AlertTriangle className="h-6 w-6" />
+      </div>
+      <h2 className="mt-4 text-base font-bold text-slate-900">
+        {isChunkError ? "Page failed to load" : "Something went wrong"}
+      </h2>
+      <p className="mt-1 max-w-sm text-xs text-slate-500">
+        {isChunkError
+          ? "A new update or dependency was loaded. Refresh the page to continue."
+          : error?.message || "An unexpected error occurred."}
+      </p>
+      <Button
+        type="button"
+        onClick={() => window.location.reload()}
+        className="mt-5 h-9 gap-1.5 rounded-full px-5 text-xs font-semibold"
+      >
+        <RefreshCw className="h-3.5 w-3.5" />
+        Reload page
+      </Button>
+    </div>
+  )
+}
+
 export const router = createBrowserRouter([
   {
     path: "/",
+    errorElement: <RouteErrorBoundary />,
     element: withSuspense(<LoginPage />),
   },
   {
     element: <ProtectedRoute />,
+    errorElement: <RouteErrorBoundary />,
     children: [
       {
         path: "/dashboard",

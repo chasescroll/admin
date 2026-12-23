@@ -8,6 +8,10 @@ export type {
   IRental,
   BusinessLocation,
   BusinessFilterType,
+  IBusinessProfile,
+  IBusinessProfileActivity,
+  CreateBusinessProfilePayload,
+  BusinessProfilePaymentStatus,
 } from "./business"
 export type { IPagination, PageableInfo, SortInfo } from "./pagination"
 export type {

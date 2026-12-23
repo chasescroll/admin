@@ -1,95 +1,102 @@
 import { useState } from "react"
-import { Check, ChevronLeft, Clock, Copy, X } from "lucide-react"
+import { Check, CheckCircle2, ChevronLeft, Clock, Copy } from "lucide-react"
 import { useNavigate, useParams } from "react-router-dom"
-import { useFormik } from "formik"
-import * as Yup from "yup"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import toast from "react-hot-toast"
+import type { AxiosError } from "axios"
+import type {
+  IBusinessProfile,
+  IBusinessProfileActivity,
+  IPagination,
+} from "@/types"
+import { API_ENDPOINTS } from "@/services/endpoints"
+import { httpClient } from "@/services/httpClient"
+import { useFetchData } from "@/hooks/useFetchData"
+import { formatDate, formatShortDate, formatTime } from "@/utils/format"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { useBusinessPortal } from "../context/BusinessPortalContext"
-import {
-  GENDER_OPTIONS,
-  maskIdNumber,
-  NIGERIAN_STATES_LGAS,
-} from "../data/mockParticipants"
-
-const editParticipantSchema = Yup.object({
-  firstName: Yup.string().trim().required("First name is required"),
-  lastName: Yup.string().trim().required("Last name is required"),
-  email: Yup.string()
-    .trim()
-    .email("Enter a valid email")
-    .required("Email is required"),
-  phone: Yup.string().trim().required("Phone number is required"),
-  dob: Yup.string(),
-  gender: Yup.string(),
-  state: Yup.string().required("State is required"),
-  lga: Yup.string().required("LGA is required"),
-  address: Yup.string(),
-})
+import { Skeleton } from "@/components/ui/skeleton"
+import { CustomButton } from "@/components/shared"
 
 export default function ParticipantDetailsPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const {
-    participants,
-    removeParticipant,
-    updateParticipant,
-    resendParticipantId,
-  } = useBusinessPortal()
-
-  const participant = participants.find((p) => p.id === id)
-
+  const queryClient = useQueryClient()
   const [copied, setCopied] = useState(false)
-  const [editOpen, setEditOpen] = useState(false)
 
-  const editFormik = useFormik({
-    enableReinitialize: true,
-    initialValues: {
-      firstName: participant?.firstName ?? "",
-      lastName: participant?.lastName ?? "",
-      email: participant?.email ?? "",
-      phone: participant?.phone ?? "",
-      dob: participant?.dob ?? "",
-      gender: participant?.gender ?? "",
-      state: participant?.state ?? "",
-      lga: participant?.lga ?? "",
-      address: participant?.address ?? "",
+  const { data: profile, isLoading } = useFetchData<IBusinessProfile>(
+    id ? API_ENDPOINTS.BUSINESS_PROFILE_SINGLE(id) : "",
+    "business-profile-single",
+    undefined,
+    { enabled: Boolean(id) }
+  )
+
+  const { data: activityData } = useFetchData<
+    IPagination<IBusinessProfileActivity>
+  >(
+    id ? API_ENDPOINTS.BUSINESS_PROFILE_ACTIVITY(id) : "",
+    "business-profile-activity",
+    { page: 0, size: 10 },
+    { enabled: Boolean(id) }
+  )
+
+  const { mutate: markAsPaid, isPending: isMarkingPaid } = useMutation({
+    mutationFn: async (profileId: string) => {
+      const response = await httpClient.put<IBusinessProfile>(
+        API_ENDPOINTS.BUSINESS_PROFILE_MARK_PAID(profileId)
+      )
+      return response.data
     },
-    validationSchema: editParticipantSchema,
-    onSubmit: (values) => {
-      if (!participant) return
-      updateParticipant(participant.id, {
-        firstName: values.firstName.trim(),
-        lastName: values.lastName.trim(),
-        email: values.email.trim(),
-        phone: values.phone.trim(),
-        dob: values.dob.trim() || undefined,
-        gender: values.gender || undefined,
-        state: values.state,
-        lga: values.lga,
-        address: values.address.trim() || undefined,
+    onSuccess: (updatedProfile, profileId) => {
+      toast.success(
+        updatedProfile?.returnMessage || "User marked as paid successfully"
+      )
+      if (updatedProfile?.id) {
+        queryClient.setQueryData(
+          [
+            "business-profile-single",
+            API_ENDPOINTS.BUSINESS_PROFILE_SINGLE(profileId),
+            undefined,
+          ],
+          updatedProfile
+        )
+      }
+      queryClient.invalidateQueries({
+        queryKey: ["business-profile-single"],
       })
-      toast.success("Participant details updated")
-      setEditOpen(false)
+      queryClient.invalidateQueries({
+        queryKey: ["business-profile-activity"],
+      })
+      queryClient.invalidateQueries({ queryKey: ["business-profiles"] })
+    },
+    onError: (error: AxiosError<{ message?: string }>) => {
+      toast.error(
+        error.response?.data?.message ||
+          "Failed to mark user as paid. Please try again."
+      )
     },
   })
 
-  if (!participant) {
+  if (isLoading) {
+    return (
+      <div className="flex flex-col gap-5">
+        <Skeleton className="h-5 w-36 bg-slate-200/70" />
+        <Skeleton className="h-24 w-full rounded-2xl bg-white" />
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <Skeleton className="h-72 rounded-2xl bg-white lg:col-span-8" />
+          <Skeleton className="h-72 rounded-2xl bg-white lg:col-span-4" />
+        </div>
+      </div>
+    )
+  }
+
+  if (!profile) {
     return (
       <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200/80 bg-white py-20 text-center">
         <p className="text-base font-bold text-slate-900">
-          Participant not found
+          Business profile not found
         </p>
         <p className="mt-1 text-xs text-slate-500">
-          This participant may have been removed.
+          We couldn&apos;t load a profile with ID &quot;{id}&quot;.
         </p>
         <Button
           onClick={() => navigate("/business/participants")}
@@ -101,28 +108,30 @@ export default function ParticipantDetailsPage() {
     )
   }
 
-  const fullName = `${participant.firstName} ${participant.lastName}`
+  const fullName =
+    `${profile.firstName ?? ""} ${profile.lastName ?? ""}`.trim() ||
+    "Unnamed Profile"
   const initials =
-    `${participant.firstName.charAt(0)}${participant.lastName.charAt(0)}`.toUpperCase()
+    `${profile.firstName?.charAt(0) ?? ""}${profile.lastName?.charAt(0) ?? ""}`.toUpperCase() ||
+    "BP"
+  const creatorName = profile.creator
+    ? `${profile.creator.firstName ?? ""} ${profile.creator.lastName ?? ""}`.trim() ||
+      profile.creator.username
+    : profile.createdBy
+      ? `${profile.createdBy.firstName ?? ""} ${profile.createdBy.lastName ?? ""}`.trim() ||
+        profile.createdBy.username
+      : "Admin"
 
-  const activities = participant.activities ?? [
-    {
-      id: "default-1",
-      title: "Verification ID sent via SMS and email",
-      timestamp: participant.onboardedTimestamp,
-      actor: participant.registeredBy,
-    },
-    {
-      id: "default-2",
-      title: "Participant registered",
-      timestamp: participant.onboardedTimestamp,
-      actor: participant.registeredBy,
-    },
-  ]
+  const isPaid = profile.paymentStatus === "PAID"
+  const verificationCode = profile.code || profile.id
+  const onboardedDate = formatShortDate(profile.createdDate)
+  const onboardedFull = `${formatDate(profile.createdDate)}, ${formatTime(profile.createdDate)}`
+
+  const activityLogs = activityData?.content ?? []
 
   const handleCopyId = async () => {
     try {
-      await navigator.clipboard.writeText(participant.verificationId)
+      await navigator.clipboard.writeText(verificationCode)
       setCopied(true)
       toast.success("Verification ID copied")
       setTimeout(() => setCopied(false), 2000)
@@ -130,22 +139,6 @@ export default function ParticipantDetailsPage() {
       toast.error("Unable to copy ID")
     }
   }
-
-  const handleResendId = () => {
-    resendParticipantId(participant.id)
-    toast.success(`Verification ID resent to ${participant.phone}`)
-  }
-
-  const handleRemove = () => {
-    removeParticipant(participant.id)
-    toast.success(`${fullName} removed from participants`)
-    navigate("/business/participants")
-  }
-
-  const statesList = Object.keys(NIGERIAN_STATES_LGAS)
-  const lgaList = editFormik.values.state
-    ? (NIGERIAN_STATES_LGAS[editFormik.values.state] ?? [])
-    : []
 
   return (
     <div className="flex flex-col gap-5">
@@ -172,7 +165,7 @@ export default function ParticipantDetailsPage() {
               {fullName}
             </h2>
             <div className="mt-1 flex flex-wrap items-center gap-2.5">
-              {participant.status === "verified" ? (
+              {isPaid ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                   Verified
@@ -184,33 +177,35 @@ export default function ParticipantDetailsPage() {
                 </span>
               )}
               <span className="text-xs text-slate-400">
-                Onboarded {participant.onboardedAt} by{" "}
-                {participant.registeredBy}
+                Onboarded {onboardedDate} by {creatorName}
               </span>
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {!isPaid ? (
+            <CustomButton
+              isLoading={isMarkingPaid}
+              loadingText="Marking as paid..."
+              onClick={() => markAsPaid(profile.id || id!)}
+              className="h-9 gap-1.5 rounded-full bg-emerald-600 px-5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Mark as paid
+            </CustomButton>
+          ) : (
+            <span className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-50 px-4 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Paid
+            </span>
+          )}
           <Button
             variant="outline"
-            onClick={handleRemove}
-            className="h-9 rounded-full border-slate-200 bg-white px-4 text-xs font-semibold text-rose-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+            onClick={handleCopyId}
+            className="h-9 rounded-full border-slate-200 px-5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
-            Remove
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => setEditOpen(true)}
-            className="h-9 rounded-full border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Edit details
-          </Button>
-          <Button
-            onClick={handleResendId}
-            className="h-9 rounded-full px-5 text-xs font-semibold shadow-xs shadow-brand/25"
-          >
-            Resend ID
+            {copied ? "Copied ID" : "Copy ID"}
           </Button>
         </div>
       </div>
@@ -224,45 +219,41 @@ export default function ParticipantDetailsPage() {
               Personal details
             </h3>
             <div className="mt-5 grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
-              <DetailItem label="First name" value={participant.firstName} />
-              <DetailItem label="Last name" value={participant.lastName} />
-              <DetailItem label="Email address" value={participant.email} />
-              <DetailItem label="Phone number" value={participant.phone} />
+              <DetailItem label="First name" value={profile.firstName || "—"} />
+              <DetailItem label="Last name" value={profile.lastName || "—"} />
+              <DetailItem label="Email address" value={profile.email || "—"} />
+              <DetailItem label="Phone number" value={profile.phone || "—"} />
               <DetailItem
-                label="Date of birth"
-                value={participant.dob || "—"}
+                label="State of residency"
+                value={profile.stateOfResidency || "—"}
               />
-              <DetailItem label="Gender" value={participant.gender || "—"} />
-              <DetailItem label="State" value={participant.state} />
-              <DetailItem label="LGA" value={participant.lga} />
-              <DetailItem
-                label="Residential address"
-                value={participant.address || "—"}
-              />
-              <DetailItem
-                label="Participant since"
-                value={participant.onboardedAt}
-              />
+              <DetailItem label="Centre" value={profile.centre || "—"} />
+              <DetailItem label="Participant since" value={onboardedDate} />
+              <DetailItem label="Profile ID" value={profile.id} />
             </div>
           </div>
 
           <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs">
             <h3 className="text-[15px] font-bold text-slate-900">
-              Identification
+              Program & Registration
             </h3>
             <div className="mt-5 grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
-              <DetailItem label="ID type" value={participant.idType} />
+              <DetailItem label="Program" value={profile.program || "—"} />
+              <DetailItem label="Skill" value={profile.skill || "—"} />
               <DetailItem
-                label="ID number"
-                value={maskIdNumber(participant.idNumber)}
+                label="Year of graduation"
+                value={profile.yearOfGraduation || "—"}
+              />
+              <DetailItem label="Registered by" value={creatorName} />
+              <DetailItem
+                label="Payment status"
+                value={profile.paymentStatus || "PENDING_PAYMENT"}
               />
               <DetailItem
-                label="Registered by"
-                value={participant.registeredBy}
-              />
-              <DetailItem
-                label="Registration channel"
-                value={participant.registrationChannel || "Admin portal"}
+                label="Payment date"
+                value={
+                  profile.paymentDate ? formatDate(profile.paymentDate) : "—"
+                }
               />
             </div>
           </div>
@@ -275,7 +266,7 @@ export default function ParticipantDetailsPage() {
               <h3 className="text-[15px] font-bold text-slate-900">
                 Verification
               </h3>
-              {participant.status === "verified" ? (
+              {isPaid ? (
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                   Verified
@@ -294,7 +285,7 @@ export default function ParticipantDetailsPage() {
                   Verification ID
                 </p>
                 <p className="mt-0.5 font-mono text-base font-bold tracking-wide text-brand">
-                  {participant.verificationId}
+                  {verificationCode}
                 </p>
               </div>
               <button
@@ -315,25 +306,20 @@ export default function ParticipantDetailsPage() {
               <TimelineStep
                 done
                 title="Registered"
-                subtitle={participant.onboardedTimestamp}
+                subtitle={onboardedFull}
               />
               <TimelineStep
-                done
+                done={Boolean(profile.code)}
                 title="Verification ID issued"
-                subtitle={participant.onboardedTimestamp}
+                subtitle={profile.code ? onboardedFull : "Pending"}
               />
               <TimelineStep
-                done
-                title="ID sent via SMS and email"
-                subtitle={participant.onboardedTimestamp}
-              />
-              <TimelineStep
-                done={participant.status === "verified"}
-                title="Participant completes verification"
+                done={isPaid}
+                title="Payment & verification completed"
                 subtitle={
-                  participant.status === "verified"
-                    ? "Verified on Chasescroll"
-                    : "Waiting for participant · 22 days"
+                  isPaid && profile.paymentDate
+                    ? formatDate(profile.paymentDate)
+                    : "Waiting for payment / verification"
                 }
               />
             </ol>
@@ -341,222 +327,44 @@ export default function ParticipantDetailsPage() {
 
           <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs">
             <h3 className="text-[15px] font-bold text-slate-900">Activity</h3>
-            <ul className="mt-4 space-y-4">
-              {activities.map((item) => (
-                <li key={item.id} className="flex items-start gap-3">
+            {activityLogs.length === 0 ? (
+              <ul className="mt-4 space-y-4">
+                <li className="flex items-start gap-3">
                   <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" />
                   <div className="min-w-0">
                     <p className="text-xs font-semibold text-slate-800">
-                      {item.title}
+                      Profile registered
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-400">
-                      {item.timestamp} · {item.actor}
+                      {onboardedFull} · {creatorName}
                     </p>
                   </div>
                 </li>
-              ))}
-            </ul>
+              </ul>
+            ) : (
+              <ul className="mt-4 space-y-4">
+                {activityLogs.map((log, idx) => (
+                  <li
+                    key={log.id ?? idx}
+                    className="flex items-start gap-3"
+                  >
+                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-800">
+                        {log.message || log.description || log.action || "Activity recorded"}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-slate-400">
+                        {log.createdDate ? formatDate(log.createdDate) : onboardedDate}
+                        {log.actor ? ` · ${log.actor}` : ""}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
       </div>
-
-      {/* Edit Details Modal (Formik + UI Input/Select) */}
-      {editOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
-          onClick={() => setEditOpen(false)}
-        >
-          <form
-            onSubmit={editFormik.handleSubmit}
-            onClick={(e) => e.stopPropagation()}
-            noValidate
-            className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
-          >
-            <div className="flex items-center justify-between pb-4">
-              <h3 className="text-base font-bold text-slate-900">
-                Edit participant details
-              </h3>
-              <button
-                type="button"
-                onClick={() => setEditOpen(false)}
-                className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <ModalField
-                label="First name"
-                error={
-                  editFormik.touched.firstName
-                    ? editFormik.errors.firstName
-                    : undefined
-                }
-              >
-                <Input
-                  name="firstName"
-                  value={editFormik.values.firstName}
-                  onChange={editFormik.handleChange}
-                  onBlur={editFormik.handleBlur}
-                  className="h-9 rounded-xl border-slate-200 text-xs shadow-none"
-                />
-              </ModalField>
-
-              <ModalField
-                label="Last name"
-                error={
-                  editFormik.touched.lastName
-                    ? editFormik.errors.lastName
-                    : undefined
-                }
-              >
-                <Input
-                  name="lastName"
-                  value={editFormik.values.lastName}
-                  onChange={editFormik.handleChange}
-                  onBlur={editFormik.handleBlur}
-                  className="h-9 rounded-xl border-slate-200 text-xs shadow-none"
-                />
-              </ModalField>
-
-              <ModalField
-                label="Email address"
-                error={
-                  editFormik.touched.email ? editFormik.errors.email : undefined
-                }
-              >
-                <Input
-                  name="email"
-                  type="email"
-                  value={editFormik.values.email}
-                  onChange={editFormik.handleChange}
-                  onBlur={editFormik.handleBlur}
-                  className="h-9 rounded-xl border-slate-200 text-xs shadow-none"
-                />
-              </ModalField>
-
-              <ModalField
-                label="Phone number"
-                error={
-                  editFormik.touched.phone ? editFormik.errors.phone : undefined
-                }
-              >
-                <Input
-                  name="phone"
-                  value={editFormik.values.phone}
-                  onChange={editFormik.handleChange}
-                  onBlur={editFormik.handleBlur}
-                  className="h-9 rounded-xl border-slate-200 text-xs shadow-none"
-                />
-              </ModalField>
-
-              <ModalField label="Date of birth">
-                <Input
-                  name="dob"
-                  value={editFormik.values.dob}
-                  onChange={editFormik.handleChange}
-                  onBlur={editFormik.handleBlur}
-                  className="h-9 rounded-xl border-slate-200 text-xs shadow-none"
-                />
-              </ModalField>
-
-              <ModalField label="Gender">
-                <Select
-                  value={editFormik.values.gender}
-                  onValueChange={(val) =>
-                    editFormik.setFieldValue("gender", val)
-                  }
-                >
-                  <SelectTrigger className="h-9 w-full rounded-xl border-slate-200 bg-white text-xs shadow-none">
-                    <SelectValue placeholder="Select gender" />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl border-slate-200 bg-white">
-                    {GENDER_OPTIONS.map((g) => (
-                      <SelectItem key={g} value={g} className="text-xs">
-                        {g}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </ModalField>
-
-              <ModalField label="State">
-                <Select
-                  value={editFormik.values.state}
-                  onValueChange={(val) => {
-                    editFormik.setFieldValue("state", val)
-                    editFormik.setFieldValue("lga", "")
-                  }}
-                >
-                  <SelectTrigger className="h-9 w-full rounded-xl border-slate-200 bg-white text-xs shadow-none">
-                    <SelectValue placeholder="Select state" />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl border-slate-200 bg-white">
-                    {statesList.map((st) => (
-                      <SelectItem key={st} value={st} className="text-xs">
-                        {st}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </ModalField>
-
-              <ModalField
-                label="LGA"
-                error={
-                  editFormik.touched.lga ? editFormik.errors.lga : undefined
-                }
-              >
-                <Select
-                  value={editFormik.values.lga}
-                  onValueChange={(val) => editFormik.setFieldValue("lga", val)}
-                >
-                  <SelectTrigger className="h-9 w-full rounded-xl border-slate-200 bg-white text-xs shadow-none">
-                    <SelectValue placeholder="Select LGA" />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl border-slate-200 bg-white">
-                    {lgaList.map((lga) => (
-                      <SelectItem key={lga} value={lga} className="text-xs">
-                        {lga}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </ModalField>
-
-              <div className="sm:col-span-2">
-                <ModalField label="Residential address">
-                  <Input
-                    name="address"
-                    value={editFormik.values.address}
-                    onChange={editFormik.handleChange}
-                    onBlur={editFormik.handleBlur}
-                    className="h-9 rounded-xl border-slate-200 text-xs shadow-none"
-                  />
-                </ModalField>
-              </div>
-            </div>
-
-            <div className="mt-5 flex justify-end gap-2.5 border-t border-slate-100 pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setEditOpen(false)}
-                className="h-9 rounded-full px-4 text-xs font-semibold"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                className="h-9 rounded-full px-5 text-xs font-semibold"
-              >
-                Save changes
-              </Button>
-            </div>
-          </form>
-        </div>
-      )}
     </div>
   )
 }
@@ -565,7 +373,9 @@ function DetailItem({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <p className="text-[11px] font-medium text-slate-400">{label}</p>
-      <p className="mt-1 text-xs font-semibold text-slate-900">{value}</p>
+      <p className="mt-1 break-all text-xs font-semibold text-slate-900">
+        {value}
+      </p>
     </div>
   )
 }
@@ -603,25 +413,5 @@ function TimelineStep({
         <p className="mt-0.5 text-[11px] text-slate-400">{subtitle}</p>
       </div>
     </li>
-  )
-}
-
-function ModalField({
-  label,
-  error,
-  children,
-}: {
-  label: string
-  error?: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <label className="text-xs font-semibold text-slate-700">{label}</label>
-      {children}
-      {error && (
-        <p className="text-[11px] font-medium text-rose-600">{error}</p>
-      )}
-    </div>
   )
 }

@@ -1,8 +1,15 @@
-import { useState } from "react"
-import { AlertCircle, Info } from "lucide-react"
+import { useMemo, useState } from "react"
+import { AlertCircle, Check, Info, MapPin, Search } from "lucide-react"
 import { useNavigate } from "react-router-dom"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useFormik } from "formik"
 import * as Yup from "yup"
+import Cookies from "js-cookie"
+import toast from "react-hot-toast"
+import type { AxiosError } from "axios"
+import type { CreateBusinessProfilePayload, IBusinessProfile } from "@/types"
+import { API_ENDPOINTS } from "@/services/endpoints"
+import { AUTH_USER_ID_COOKIE, httpClient } from "@/services/httpClient"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -12,14 +19,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { CustomButton } from "@/components/shared"
 import { cn } from "@/lib/utils"
 import {
-  GENDER_OPTIONS,
-  ID_TYPES,
-  NIGERIAN_STATES_LGAS,
-  type Participant,
-} from "../data/mockParticipants"
-import { useBusinessPortal } from "../context/BusinessPortalContext"
+  LAGOS_CENTRES,
+  PROGRAM_OPTIONS,
+  SKILL_OPTIONS,
+} from "../data/lagosCentres"
 import { ParticipantSuccessCard } from "../components/ParticipantSuccessCard"
 
 interface OnboardFormValues {
@@ -27,13 +33,13 @@ interface OnboardFormValues {
   lastName: string
   email: string
   phone: string
-  dob: string
-  gender: string
-  state: string
-  lga: string
-  address: string
-  idType: string
-  idNumber: string
+  stateOfResidency: string
+  centre: string
+  program: string
+  customProgram: string
+  skill: string
+  customSkill: string
+  yearOfGraduation: string
   consent: boolean
 }
 
@@ -42,13 +48,13 @@ const INITIAL_VALUES: OnboardFormValues = {
   lastName: "",
   email: "",
   phone: "",
-  dob: "",
-  gender: "",
-  state: "",
-  lga: "",
-  address: "",
-  idType: "",
-  idNumber: "",
+  stateOfResidency: "Lagos",
+  centre: "",
+  program: "",
+  customProgram: "",
+  skill: "",
+  customSkill: "",
+  yearOfGraduation: "",
   consent: true,
 }
 
@@ -57,10 +63,13 @@ const FIELD_LABELS: Record<string, string> = {
   lastName: "last name",
   email: "email address",
   phone: "phone number",
-  state: "state",
-  lga: "LGA",
-  idType: "ID type",
-  idNumber: "ID number",
+  stateOfResidency: "state of residency",
+  centre: "centre",
+  program: "program",
+  customProgram: "custom program",
+  skill: "skill",
+  customSkill: "custom skill",
+  yearOfGraduation: "year of graduation",
   consent: "consent agreement",
 }
 
@@ -76,18 +85,11 @@ function formatReadableFieldList(keys: string[]): string {
   return sentence.charAt(0).toUpperCase() + sentence.slice(1)
 }
 
-function formatNigerianPhone(raw: string): string {
-  const digits = raw.replace(/\D/g, "")
-  if (digits.startsWith("234") && digits.length === 13) {
-    const rest = digits.slice(3)
-    return `+234 ${rest.slice(0, 3)} ${rest.slice(3, 6)} ${rest.slice(6)}`
-  }
-  if (digits.startsWith("0") && digits.length === 11) {
-    const rest = digits.slice(1)
-    return `+234 ${rest.slice(0, 3)} ${rest.slice(3, 6)} ${rest.slice(6)}`
-  }
-  return raw.trim()
-}
+const currentYear = new Date().getFullYear()
+const GRADUATION_YEARS = Array.from(
+  { length: currentYear - 2000 + 1 },
+  (_, i) => String(currentYear - i)
+)
 
 const onboardSchema = Yup.object({
   firstName: Yup.string().trim().required("First name is required"),
@@ -107,62 +109,112 @@ const onboardSchema = Yup.object({
       )
     })
     .required("Phone number must be 11 digits"),
-  dob: Yup.string(),
-  gender: Yup.string(),
-  state: Yup.string().required("State is required"),
-  lga: Yup.string().required("LGA is required"),
-  address: Yup.string(),
-  idType: Yup.string().required("ID type is required"),
-  idNumber: Yup.string().trim().required("ID number is required"),
+  stateOfResidency: Yup.string().required("State of residency is required"),
+  centre: Yup.string().trim().required("Centre is required"),
+  program: Yup.string().required("Program is required"),
+  customProgram: Yup.string().when("program", {
+    is: "Other",
+    then: (schema) => schema.trim().required("Please specify the program"),
+    otherwise: (schema) => schema.notRequired(),
+  }),
+  skill: Yup.string().required("Skill is required"),
+  customSkill: Yup.string().when("skill", {
+    is: "Other",
+    then: (schema) => schema.trim().required("Please specify the skill"),
+    otherwise: (schema) => schema.notRequired(),
+  }),
+  yearOfGraduation: Yup.string().required("Year of graduation is required"),
   consent: Yup.boolean().oneOf([true], "Participant consent is required"),
 })
 
 export default function OnboardParticipantPage() {
   const navigate = useNavigate()
-  const { addParticipant } = useBusinessPortal()
-  const [createdParticipant, setCreatedParticipant] =
-    useState<Participant | null>(null)
+  const queryClient = useQueryClient()
+  const [createdProfile, setCreatedProfile] =
+    useState<IBusinessProfile | null>(null)
+  const [centreSearch, setCentreSearch] = useState("")
+  const [centreDropdownOpen, setCentreDropdownOpen] = useState(false)
+
+  const { mutate: createProfile, isPending } = useMutation({
+    mutationFn: async (payload: CreateBusinessProfilePayload) => {
+      const response = await httpClient.post<IBusinessProfile>(
+        API_ENDPOINTS.BUSINESS_PROFILE_CREATE,
+        payload
+      )
+      return response.data
+    },
+    onSuccess: (data) => {
+      toast.success("Business profile registered successfully")
+      queryClient.invalidateQueries({ queryKey: ["business-profiles"] })
+      setCreatedProfile(data)
+    },
+    onError: (error: AxiosError<{ message?: string }>) => {
+      toast.error(
+        error.response?.data?.message ||
+        "Failed to create business profile. Please try again."
+      )
+    },
+  })
 
   const formik = useFormik<OnboardFormValues>({
     initialValues: INITIAL_VALUES,
     validationSchema: onboardSchema,
     onSubmit: (values) => {
-      const participant = addParticipant({
+      const creatorId = Cookies.get(AUTH_USER_ID_COOKIE)
+      const resolvedProgram =
+        values.program === "Other"
+          ? values.customProgram.trim()
+          : values.program
+      const resolvedSkill =
+        values.skill === "Other" ? values.customSkill.trim() : values.skill
+
+      const payload: CreateBusinessProfilePayload = {
         firstName: values.firstName.trim(),
         lastName: values.lastName.trim(),
         email: values.email.trim(),
-        phone: formatNigerianPhone(values.phone),
-        dob: values.dob.trim() || undefined,
-        gender: values.gender || undefined,
-        state: values.state,
-        lga: values.lga,
-        address: values.address.trim() || undefined,
-        idType: values.idType,
-        idNumber: values.idNumber.trim(),
-      })
-      setCreatedParticipant(participant)
+        phone: values.phone.trim(),
+        stateOfResidency: values.stateOfResidency,
+        centre: values.centre.trim(),
+        program: resolvedProgram,
+        skill: resolvedSkill,
+        yearOfGraduation: values.yearOfGraduation,
+        ...(creatorId ? { creatorId } : {}),
+      }
+      createProfile(payload)
     },
   })
 
-  const statesList = Object.keys(NIGERIAN_STATES_LGAS)
-  const lgaOptions = formik.values.state
-    ? (NIGERIAN_STATES_LGAS[formik.values.state] ?? [])
-    : []
+  const filteredCentres = useMemo(() => {
+    const q = centreSearch.trim().toLowerCase()
+    if (!q) return LAGOS_CENTRES
+    return LAGOS_CENTRES.filter(
+      (item) =>
+        item.centre.toLowerCase().includes(q) ||
+        item.lga.toLowerCase().includes(q) ||
+        item.location.toLowerCase().includes(q) ||
+        item.address.toLowerCase().includes(q) ||
+        item.instructor.toLowerCase().includes(q) ||
+        (item.phone ?? item.phoneRaw).toLowerCase().includes(q)
+    )
+  }, [centreSearch])
 
-  if (createdParticipant) {
+  if (createdProfile) {
     return (
       <ParticipantSuccessCard
-        participant={createdParticipant}
+        profile={createdProfile}
         onRegisterAnother={() => {
           formik.resetForm()
-          setCreatedParticipant(null)
+          setCentreSearch("")
+          setCreatedProfile(null)
         }}
       />
     )
   }
 
   const showError = (field: keyof OnboardFormValues) =>
-    Boolean((formik.touched[field] || formik.submitCount > 0) && formik.errors[field])
+    Boolean(
+      (formik.touched[field] || formik.submitCount > 0) && formik.errors[field]
+    )
 
   const visibleErrorKeys =
     formik.submitCount > 0 ? Object.keys(formik.errors) : []
@@ -267,151 +319,253 @@ export default function OnboardParticipantPage() {
                 className={inputClass(showError("phone"))}
               />
             </Field>
-
-            <Field label="Date of birth">
-              <Input
-                name="dob"
-                value={formik.values.dob}
-                onChange={formik.handleChange}
-                onBlur={formik.handleBlur}
-                placeholder="DD / MM / YYYY"
-                className={inputClass(false)}
-              />
-            </Field>
-
-            <Field label="Gender">
-              <Select
-                value={formik.values.gender}
-                onValueChange={(val) => formik.setFieldValue("gender", val)}
-              >
-                <SelectTrigger className={selectTriggerClass(false)}>
-                  <SelectValue placeholder="Select gender" />
-                </SelectTrigger>
-                <SelectContent className="rounded-xl border-slate-200 bg-white">
-                  {GENDER_OPTIONS.map((g) => (
-                    <SelectItem key={g} value={g} className="text-xs">
-                      {g}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
           </div>
 
           {/* Section 2: Location */}
           <div className="mt-7">
             <SectionHeading number={2} title="Location" />
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field
-                label="State"
-                required
-                error={showError("state") ? formik.errors.state : undefined}
-              >
-                <Select
-                  value={formik.values.state}
-                  onValueChange={(val) => {
-                    formik.setFieldValue("state", val)
-                    formik.setFieldValue("lga", "")
-                  }}
-                >
-                  <SelectTrigger
-                    className={selectTriggerClass(showError("state"))}
-                  >
-                    <SelectValue placeholder="Select state" />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl border-slate-200 bg-white">
-                    {statesList.map((st) => (
-                      <SelectItem key={st} value={st} className="text-xs">
-                        {st}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              <Field label="State of residency" required>
+                <Input
+                  name="stateOfResidency"
+                  value={formik.values.stateOfResidency}
+                  readOnly
+                  className={cn(
+                    inputClass(false),
+                    "cursor-not-allowed bg-slate-50 font-medium text-slate-700"
+                  )}
+                />
               </Field>
 
               <Field
-                label="LGA"
+                label="Centre"
                 required
-                error={showError("lga") ? formik.errors.lga : undefined}
+                error={showError("centre") ? formik.errors.centre : undefined}
               >
-                <Select
-                  value={formik.values.lga}
-                  onValueChange={(val) => formik.setFieldValue("lga", val)}
-                  disabled={!formik.values.state}
-                >
-                  <SelectTrigger
-                    className={selectTriggerClass(showError("lga"))}
-                  >
-                    <SelectValue placeholder="Select LGA" />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl border-slate-200 bg-white">
-                    {lgaOptions.map((lga) => (
-                      <SelectItem key={lga} value={lga} className="text-xs">
-                        {lga}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-
-              <div className="sm:col-span-2">
-                <Field label="Residential address">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                   <Input
-                    name="address"
-                    value={formik.values.address}
-                    onChange={formik.handleChange}
-                    onBlur={formik.handleBlur}
-                    placeholder="14 Adeola Odeku Street, Victoria Island"
-                    className={inputClass(false)}
+                    value={centreSearch || formik.values.centre}
+                    onFocus={() => setCentreDropdownOpen(true)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setCentreSearch(val)
+                      formik.setFieldValue("centre", val)
+                      setCentreDropdownOpen(true)
+                    }}
+                    onBlur={() => {
+                      setTimeout(() => setCentreDropdownOpen(false), 180)
+                    }}
+                    placeholder="Search by center name, LGA, instructor or phone..."
+                    className={cn(inputClass(showError("centre")), "pl-9")}
                   />
-                </Field>
-              </div>
+
+                  {centreDropdownOpen && (
+                    <div className="absolute z-30 mt-1.5 max-h-60 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl">
+                      {filteredCentres.length === 0 ? (
+                        <p className="px-3 py-2 text-xs text-slate-500">
+                          No matching centres found.
+                        </p>
+                      ) : (
+                        filteredCentres.map((item, idx) => {
+                          const phone = item.phone || item.phoneRaw
+                          const displayValue = [
+                            item.centre || item.address,
+                            item.instructor,
+                            phone,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
+                          const isSelected =
+                            formik.values.centre === displayValue ||
+                            formik.values.centre === item.centre
+                          return (
+                            <button
+                              key={`${item.lga}-${item.centre}-${idx}`}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault()
+                                formik.setFieldValue("centre", displayValue)
+                                setCentreSearch(displayValue)
+                                setCentreDropdownOpen(false)
+                              }}
+                              className={cn(
+                                "flex w-full cursor-pointer items-start justify-between gap-2 rounded-lg px-3 py-2 text-left transition-colors hover:bg-indigo-50/70",
+                                isSelected && "bg-indigo-50"
+                              )}
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <p className="text-xs font-semibold text-slate-900">
+                                  {item.centre || item.address}
+                                </p>
+                                <p className="flex items-center gap-1 text-[11px] text-slate-600">
+                                  <MapPin className="h-3 w-3 shrink-0 text-slate-400" />
+                                  <span>
+                                    {item.lga}
+                                    {item.location ? ` · ${item.location}` : ""}
+                                  </span>
+                                </p>
+                                {item.address && item.centre && (
+                                  <p className="text-[11px] text-slate-500">
+                                    {item.address}
+                                  </p>
+                                )}
+                                {(item.instructor || phone) && (
+                                  <p className="text-[11px] font-medium text-indigo-700">
+                                    {item.instructor}
+                                    {item.instructor && phone ? " · " : ""}
+                                    {phone}
+                                  </p>
+                                )}
+                              </div>
+                              {isSelected && (
+                                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand" />
+                              )}
+                            </button>
+                          )
+                        })
+                      )}
+                    </div>
+                  )}
+                </div>
+              </Field>
             </div>
           </div>
 
-          {/* Section 3: Identification */}
+          {/* Section 3: Program & Training */}
           <div className="mt-7">
-            <SectionHeading number={3} title="Identification" />
+            <SectionHeading number={3} title="Program & Training" />
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field
-                label="ID type"
+                label="Program"
                 required
-                error={showError("idType") ? formik.errors.idType : undefined}
+                error={showError("program") ? formik.errors.program : undefined}
               >
                 <Select
-                  value={formik.values.idType}
-                  onValueChange={(val) => formik.setFieldValue("idType", val)}
+                  value={formik.values.program}
+                  onValueChange={(val) => {
+                    formik.setFieldValue("program", val)
+                    if (val !== "Other") {
+                      formik.setFieldValue("customProgram", "")
+                    }
+                  }}
                 >
                   <SelectTrigger
-                    className={selectTriggerClass(showError("idType"))}
+                    className={selectTriggerClass(showError("program"))}
                   >
-                    <SelectValue placeholder="Select ID type" />
+                    <SelectValue placeholder="Select program" />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl border-slate-200 bg-white">
-                    {ID_TYPES.map((type) => (
-                      <SelectItem key={type} value={type} className="text-xs">
-                        {type}
+                    {PROGRAM_OPTIONS.map((prog) => (
+                      <SelectItem key={prog} value={prog} className="text-xs">
+                        {prog}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </Field>
 
+              {formik.values.program === "Other" && (
+                <Field
+                  label="Specify program"
+                  required
+                  error={
+                    showError("customProgram")
+                      ? formik.errors.customProgram
+                      : undefined
+                  }
+                >
+                  <Input
+                    name="customProgram"
+                    value={formik.values.customProgram}
+                    onChange={formik.handleChange}
+                    onBlur={formik.handleBlur}
+                    placeholder="Enter program name"
+                    className={inputClass(showError("customProgram"))}
+                  />
+                </Field>
+              )}
+
               <Field
-                label="ID number"
+                label="Skill"
+                required
+                error={showError("skill") ? formik.errors.skill : undefined}
+              >
+                <Select
+                  value={formik.values.skill}
+                  onValueChange={(val) => {
+                    formik.setFieldValue("skill", val)
+                    if (val !== "Other") {
+                      formik.setFieldValue("customSkill", "")
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    className={selectTriggerClass(showError("skill"))}
+                  >
+                    <SelectValue placeholder="Select skill" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl border-slate-200 bg-white">
+                    {SKILL_OPTIONS.map((sk) => (
+                      <SelectItem key={sk} value={sk} className="text-xs">
+                        {sk}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+
+              {formik.values.skill === "Other" && (
+                <Field
+                  label="Specify skill"
+                  required
+                  error={
+                    showError("customSkill")
+                      ? formik.errors.customSkill
+                      : undefined
+                  }
+                >
+                  <Input
+                    name="customSkill"
+                    value={formik.values.customSkill}
+                    onChange={formik.handleChange}
+                    onBlur={formik.handleBlur}
+                    placeholder="Enter skill name"
+                    className={inputClass(showError("customSkill"))}
+                  />
+                </Field>
+              )}
+
+              <Field
+                label="Year of graduation"
                 required
                 error={
-                  showError("idNumber") ? formik.errors.idNumber : undefined
+                  showError("yearOfGraduation")
+                    ? formik.errors.yearOfGraduation
+                    : undefined
                 }
               >
-                <Input
-                  name="idNumber"
-                  value={formik.values.idNumber}
-                  onChange={formik.handleChange}
-                  onBlur={formik.handleBlur}
-                  placeholder="Enter 11-digit NIN"
-                  className={inputClass(showError("idNumber"))}
-                />
+                <Select
+                  value={formik.values.yearOfGraduation}
+                  onValueChange={(val) =>
+                    formik.setFieldValue("yearOfGraduation", val)
+                  }
+                >
+                  <SelectTrigger
+                    className={selectTriggerClass(
+                      showError("yearOfGraduation")
+                    )}
+                  >
+                    <SelectValue placeholder="Select graduation year" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-60 rounded-xl border-slate-200 bg-white">
+                    {GRADUATION_YEARS.map((yr) => (
+                      <SelectItem key={yr} value={yr} className="text-xs">
+                        {yr}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </Field>
             </div>
           </div>
@@ -452,12 +606,14 @@ export default function OnboardParticipantPage() {
               >
                 Cancel
               </Button>
-              <Button
+              <CustomButton
                 type="submit"
+                isLoading={isPending}
+                loadingText="Registering..."
                 className="h-10 rounded-full px-6 text-xs font-semibold shadow-xs shadow-brand/25"
               >
                 Register participant
-              </Button>
+              </CustomButton>
             </div>
           </div>
         </form>

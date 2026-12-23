@@ -1,5 +1,7 @@
 import { ArrowLeftRight, Bell, Menu, Search } from "lucide-react"
 import { useNavigate } from "react-router-dom"
+import { useAdminProfile } from "@/hooks/useAdminProfile"
+import { UserAvatar } from "@/components/shared"
 import { Button } from "@/components/ui/button"
 
 interface TopbarProps {
@@ -8,6 +10,7 @@ interface TopbarProps {
 
 export function Topbar({ onOpenMobileMenu }: TopbarProps) {
   const navigate = useNavigate()
+  const { admin, fullName } = useAdminProfile()
   return (
     <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md sm:px-6">
       <div className="flex items-center gap-3">
@@ -52,12 +55,10 @@ export function Topbar({ onOpenMobileMenu }: TopbarProps) {
         </button>
 
         <div className="flex items-center gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50/60 py-1 pr-3 pl-1.5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand text-xs font-bold text-white">
-            AD
-          </div>
+          <UserAvatar user={admin} name={fullName} size="sm" />
           <div className="hidden flex-col sm:flex">
-            <span className="text-xs font-semibold leading-tight text-slate-800">
-              Admin
+            <span className="max-w-[140px] truncate text-xs font-semibold leading-tight text-slate-800">
+              {fullName}
             </span>
             <span className="text-[10px] leading-tight text-slate-400">
               Super Admin

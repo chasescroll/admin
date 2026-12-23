@@ -7,7 +7,11 @@ import { useNavigate } from "react-router-dom"
 import type { AxiosError, AxiosResponse } from "axios"
 import type { AuthResponse, LoginCredentials } from "@/types"
 import { API_ENDPOINTS } from "@/services/endpoints"
-import { AUTH_TOKEN_COOKIE, publicHttpClient } from "@/services/httpClient"
+import {
+  AUTH_TOKEN_COOKIE,
+  AUTH_USER_ID_COOKIE,
+  publicHttpClient,
+} from "@/services/httpClient"
 
 const loginSchema = Yup.object({
   username: Yup.string().trim().required("Email or username is required"),
@@ -46,6 +50,9 @@ export function useAuth() {
         return
       }
       Cookies.set(AUTH_TOKEN_COOKIE, token)
+      if (response.data?.user_id) {
+        Cookies.set(AUTH_USER_ID_COOKIE, response.data.user_id)
+      }
       toast.success("Welcome back! Admin login successful.")
       navigate("/dashboard")
     },

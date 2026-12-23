@@ -97,3 +97,53 @@ export interface IRental {
   email?: string
   isSuspended?: boolean
 }
+
+export type BusinessProfilePaymentStatus = "PENDING_PAYMENT" | "PAID"
+
+export interface CreateBusinessProfilePayload {
+  firstName: string
+  lastName: string
+  email: string
+  phone: string
+  stateOfResidency: string
+  program: string
+  skill: string
+  centre: string
+  yearOfGraduation: string
+  creatorId?: string
+}
+
+export interface IBusinessProfile {
+  id: string
+  createdDate: number
+  lastModifiedDate?: number
+  lastModifiedBy?: IUser
+  createdBy?: IUser
+  creator?: IUser
+  isDeleted?: boolean
+  status?: string
+  statusCode?: number
+  returnMessage?: string
+  firstName: string
+  lastName: string
+  email: string
+  phone: string
+  stateOfResidency: string
+  program: string
+  skill: string
+  centre: string
+  yearOfGraduation: string
+  paymentStatus?: BusinessProfilePaymentStatus
+  paymentDate?: number
+  code?: string
+}
+
+export interface IBusinessProfileActivity {
+  id?: string
+  action?: string
+  description?: string
+  message?: string
+  createdDate?: number
+  createdBy?: IUser
+  actor?: string
+}

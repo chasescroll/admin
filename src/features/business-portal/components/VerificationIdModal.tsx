@@ -2,26 +2,29 @@ import { Check, Copy, ShieldCheck, X } from "lucide-react"
 import { useState } from "react"
 import toast from "react-hot-toast"
 import { Button } from "@/components/ui/button"
-import type { Participant } from "../data/mockParticipants"
+
+export interface VerificationIdTarget {
+  fullName: string
+  verificationId: string
+  location?: string
+}
 
 interface VerificationIdModalProps {
-  participant: Participant | null
+  target: VerificationIdTarget | null
   onClose: () => void
 }
 
 export function VerificationIdModal({
-  participant,
+  target,
   onClose,
 }: VerificationIdModalProps) {
   const [copied, setCopied] = useState(false)
 
-  if (!participant) return null
-
-  const fullName = `${participant.firstName} ${participant.lastName}`
+  if (!target) return null
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(participant.verificationId)
+      await navigator.clipboard.writeText(target.verificationId)
       setCopied(true)
       toast.success("Verification ID copied to clipboard")
       setTimeout(() => setCopied(false), 2000)
@@ -68,12 +71,14 @@ export function VerificationIdModal({
             Unique Verification ID
           </p>
           <p className="mt-2 font-mono text-2xl font-bold tracking-wider text-brand">
-            {participant.verificationId}
+            {target.verificationId}
           </p>
-          <p className="mt-2 text-xs text-slate-600">{fullName}</p>
-          <p className="text-[11px] text-slate-400">
-            {participant.lga}, {participant.state}
+          <p className="mt-2 text-xs font-medium text-slate-700">
+            {target.fullName}
           </p>
+          {target.location && (
+            <p className="text-[11px] text-slate-400">{target.location}</p>
+          )}
         </div>
 
         <div className="mt-5 flex items-center gap-2.5">

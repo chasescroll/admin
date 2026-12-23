@@ -3,11 +3,15 @@ import {
   ChevronRight,
   Clock,
   MoreVertical,
-  TrendingUp,
   Users,
 } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import toast from "react-hot-toast"
+import type { IBusinessProfile, IPagination } from "@/types"
+import { API_ENDPOINTS } from "@/services/endpoints"
+import { useFetchData } from "@/hooks/useFetchData"
+import { useAdminProfile } from "@/hooks/useAdminProfile"
+import { formatShortDate } from "@/utils/format"
 import { Button } from "@/components/ui/button"
 import {
   Table,
@@ -17,28 +21,60 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { useBusinessPortal } from "../context/BusinessPortalContext"
-import type { Participant } from "../data/mockParticipants"
-import { OnboardingTrendChart } from "../components/OnboardingTrendChart"
+import { DataState } from "@/components/shared"
+import {
+  OnboardingTrendChart,
+  type PaymentGraphAnalytics,
+} from "../components/OnboardingTrendChart"
 import { VerificationRateCard } from "../components/VerificationRateCard"
-import { VerificationIdModal } from "../components/VerificationIdModal"
+import {
+  VerificationIdModal,
+  type VerificationIdTarget,
+} from "../components/VerificationIdModal"
+
+interface BusinessProfileAnalytics {
+  totalBusinessProfiles: number
+  totalCreatedByCurrentAdmin: number
+}
 
 export default function BusinessDashboardPage() {
   const navigate = useNavigate()
-  const {
-    participants,
-    totalCount,
-    verifiedCount,
-    pendingCount,
-    registeredByYouCount,
-    verificationRate,
-  } = useBusinessPortal()
+  const { firstName } = useAdminProfile()
+
+  const { data: recentData, isLoading } = useFetchData<
+    IPagination<IBusinessProfile>
+  >(API_ENDPOINTS.BUSINESS_PROFILE_SEARCH, "business-profiles", {
+    page: 0,
+    size: 5,
+  })
+
+  const { data: analyticsData, isLoading: isAnalyticsLoading } =
+    useFetchData<BusinessProfileAnalytics>(
+      API_ENDPOINTS.BUSINESS_PROFILE_ANALYTICS,
+      "business-profile-analytics"
+    )
+
+  const { data: paymentGraphSummary } = useFetchData<PaymentGraphAnalytics>(
+    API_ENDPOINTS.BUSINESS_PROFILE_PAYMENT_GRAPH,
+    "business-profile-payment-graph-summary",
+    { period: "ALL_TIME" }
+  )
 
   const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [inspectParticipant, setInspectParticipant] =
-    useState<Participant | null>(null)
+  const [inspectTarget, setInspectTarget] =
+    useState<VerificationIdTarget | null>(null)
 
-  const recentParticipants = participants.slice(0, 5)
+  const recentParticipants = recentData?.content ?? []
+  const totalCount =
+    analyticsData?.totalBusinessProfiles ?? recentData?.totalElements ?? 0
+  const registeredByYouCount = analyticsData?.totalCreatedByCurrentAdmin ?? 0
+  const verifiedCount = paymentGraphSummary?.totalPaid ?? 0
+  const pendingCount = paymentGraphSummary?.totalUnpaid ?? 0
+  const totalPaymentCount = paymentGraphSummary?.total ?? 0
+  const verificationRate =
+    totalPaymentCount > 0
+      ? Math.round((verifiedCount / totalPaymentCount) * 1000) / 10
+      : 0
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) =>
@@ -60,9 +96,9 @@ export default function BusinessDashboardPage() {
 
   const handleExportReport = () => {
     const header = "Name,Email,Verification ID,Phone,State,Onboarded,Status"
-    const rows = participants.map(
+    const rows = recentParticipants.map(
       (p) =>
-        `"${p.firstName} ${p.lastName}","${p.email}","${p.verificationId}","${p.phone}","${p.state}","${p.onboardedAt}","${p.status}"`
+        `"${p.firstName} ${p.lastName}","${p.email}","${p.code ?? ""}","${p.phone}","${p.stateOfResidency}","${formatShortDate(p.createdDate)}","${p.paymentStatus ?? "PENDING_PAYMENT"}"`
     )
     const blob = new Blob([[header, ...rows].join("\n")], {
       type: "text/csv;charset=utf-8;",
@@ -82,7 +118,7 @@ export default function BusinessDashboardPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-            Good evening, Adaeze
+            Good evening, {firstName}
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
             Here&apos;s how participant onboarding is going.
@@ -114,22 +150,25 @@ export default function BusinessDashboardPage() {
       </div>
 
       {/* Amber Pending Alert Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200/70 bg-[#FFF7E6] px-4 py-3 text-xs">
-        <div className="flex items-center gap-2.5 font-medium text-amber-900">
-          <Clock className="h-4 w-4 shrink-0 text-amber-600" />
-          <span>
-            38 participants have been pending verification for more than 7 days.
-          </span>
+      {pendingCount > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200/70 bg-[#FFF7E6] px-4 py-3 text-xs">
+          <div className="flex items-center gap-2.5 font-medium text-amber-900">
+            <Clock className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              {pendingCount.toLocaleString()} participant
+              {pendingCount === 1 ? " is" : "s are"} pending verification.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate("/business/participants?status=pending")}
+            className="inline-flex cursor-pointer items-center gap-1 font-semibold text-amber-800 transition-colors hover:text-amber-950"
+          >
+            Review now
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => navigate("/business/participants?status=pending")}
-          className="inline-flex cursor-pointer items-center gap-1 font-semibold text-amber-800 transition-colors hover:text-amber-950"
-        >
-          Review now
-          <ChevronRight className="h-3.5 w-3.5" />
-        </button>
-      </div>
+      )}
 
       {/* KPI Row */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -151,15 +190,10 @@ export default function BusinessDashboardPage() {
               Total Participants Onboarded
             </p>
             <p className="mt-1.5 text-3xl font-bold tracking-tight text-slate-900">
-              {totalCount.toLocaleString()}
+              {isLoading && isAnalyticsLoading
+                ? "..."
+                : totalCount.toLocaleString()}
             </p>
-            <div className="mt-3 flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                <TrendingUp className="h-3 w-3" />
-                +12.4%
-              </span>
-              <span className="text-xs text-slate-400">vs last month</span>
-            </div>
           </div>
         </div>
 
@@ -181,15 +215,10 @@ export default function BusinessDashboardPage() {
               Registered by you
             </p>
             <p className="mt-1.5 text-3xl font-bold tracking-tight text-slate-900">
-              {registeredByYouCount.toLocaleString()}
+              {isAnalyticsLoading
+                ? "..."
+                : registeredByYouCount.toLocaleString()}
             </p>
-            <div className="mt-3 flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                <TrendingUp className="h-3 w-3" />
-                +18
-              </span>
-              <span className="text-xs text-slate-400">this month</span>
-            </div>
           </div>
         </div>
       </div>
@@ -206,7 +235,7 @@ export default function BusinessDashboardPage() {
         />
       </div>
 
-      {/* Recently Onboarded Table */}
+      {/* Recently Onboarded Table (live from GET /business-profile/search) */}
       <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
           <div>
@@ -227,125 +256,145 @@ export default function BusinessDashboardPage() {
           </button>
         </div>
 
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow className="border-slate-100 bg-slate-50/70 hover:bg-slate-50/70">
-                <TableHead className="w-10 pl-5">
-                  <input
-                    type="checkbox"
-                    checked={allRecentSelected}
-                    onChange={toggleAll}
-                    aria-label="Select all recent participants"
-                    className="h-4 w-4 rounded border-slate-300 accent-brand"
-                  />
-                </TableHead>
-                <TableHead className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                  Participant
-                </TableHead>
-                <TableHead className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                  Verification ID
-                </TableHead>
-                <TableHead className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                  Phone
-                </TableHead>
-                <TableHead className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                  State
-                </TableHead>
-                <TableHead className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                  Onboarded
-                </TableHead>
-                <TableHead className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                  Status
-                </TableHead>
-                <TableHead className="w-10 pr-5" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {recentParticipants.map((p) => {
-                const initials =
-                  `${p.firstName.charAt(0)}${p.lastName.charAt(0)}`.toUpperCase()
-                return (
-                  <TableRow
-                    key={p.id}
-                    className="border-slate-100 transition-colors hover:bg-slate-50/60"
-                  >
-                    <TableCell className="pl-5">
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.includes(p.id)}
-                        onChange={() => toggleSelect(p.id)}
-                        aria-label={`Select ${p.firstName} ${p.lastName}`}
-                        className="h-4 w-4 rounded border-slate-300 accent-brand"
-                      />
-                    </TableCell>
-                    <TableCell className="py-3.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          navigate(`/business/participants/${p.id}`)
-                        }
-                        className="group flex cursor-pointer items-center gap-3 text-left"
-                      >
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[11px] font-bold text-brand">
-                          {initials}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-semibold text-slate-900 group-hover:text-brand group-hover:underline">
-                            {p.firstName} {p.lastName}
-                          </p>
-                          <p className="truncate text-[11px] text-slate-400">
-                            {p.email}
-                          </p>
-                        </div>
-                      </button>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs font-bold text-slate-800">
-                      {p.verificationId}
-                    </TableCell>
-                    <TableCell className="text-xs text-slate-600">
-                      {p.phone}
-                    </TableCell>
-                    <TableCell className="text-xs text-slate-600">
-                      {p.state}
-                    </TableCell>
-                    <TableCell className="text-xs text-slate-500">
-                      {p.onboardedAt}
-                    </TableCell>
-                    <TableCell>
-                      {p.status === "verified" ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                          Verified
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">
-                          <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                          Pending verification
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="pr-5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => setInspectParticipant(p)}
-                        title="View Verification ID"
-                        className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                      >
-                        <MoreVertical className="h-4 w-4" />
-                      </button>
-                    </TableCell>
-                  </TableRow>
-                )
-              })}
-            </TableBody>
-          </Table>
-        </div>
+        <DataState
+          isLoading={isLoading}
+          isEmpty={recentParticipants.length === 0}
+          emptyTitle="No participants onboarded yet"
+          emptyDescription="Register your first participant to see them listed here."
+          skeletonRows={5}
+        >
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="border-slate-100 bg-slate-50/70 hover:bg-slate-50/70">
+                  <TableHead className="w-10 pl-5">
+                    <input
+                      type="checkbox"
+                      checked={allRecentSelected}
+                      onChange={toggleAll}
+                      aria-label="Select all recent participants"
+                      className="h-4 w-4 rounded border-slate-300 accent-brand"
+                    />
+                  </TableHead>
+                  <TableHead className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                    Participant
+                  </TableHead>
+                  <TableHead className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                    Verification ID
+                  </TableHead>
+                  <TableHead className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                    Phone
+                  </TableHead>
+                  <TableHead className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                    State
+                  </TableHead>
+                  <TableHead className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                    Onboarded
+                  </TableHead>
+                  <TableHead className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                    Status
+                  </TableHead>
+                  <TableHead className="w-10 pr-5" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {recentParticipants.map((p) => {
+                  const fullName =
+                    `${p.firstName ?? ""} ${p.lastName ?? ""}`.trim() ||
+                    "Unnamed Participant"
+                  const initials =
+                    `${p.firstName?.charAt(0) ?? ""}${p.lastName?.charAt(0) ?? ""}`.toUpperCase() ||
+                    "P"
+                  const isPaid = p.paymentStatus === "PAID"
+
+                  return (
+                    <TableRow
+                      key={p.id}
+                      className="border-slate-100 transition-colors hover:bg-slate-50/60"
+                    >
+                      <TableCell className="pl-5">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(p.id)}
+                          onChange={() => toggleSelect(p.id)}
+                          aria-label={`Select ${fullName}`}
+                          className="h-4 w-4 rounded border-slate-300 accent-brand"
+                        />
+                      </TableCell>
+                      <TableCell className="py-3.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(`/business/participants/${p.id}`)
+                          }
+                          className="group flex cursor-pointer items-center gap-3 text-left"
+                        >
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[11px] font-bold text-brand">
+                            {initials}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-slate-900 group-hover:text-brand group-hover:underline">
+                              {fullName}
+                            </p>
+                            <p className="truncate text-[11px] text-slate-400">
+                              {p.email}
+                            </p>
+                          </div>
+                        </button>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs font-bold text-slate-800">
+                        {p.code || "—"}
+                      </TableCell>
+                      <TableCell className="text-xs text-slate-600">
+                        {p.phone}
+                      </TableCell>
+                      <TableCell className="text-xs text-slate-600">
+                        {p.stateOfResidency || "—"}
+                      </TableCell>
+                      <TableCell className="text-xs text-slate-500">
+                        {formatShortDate(p.createdDate)}
+                      </TableCell>
+                      <TableCell>
+                        {isPaid ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                            Verified
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                            Pending verification
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="pr-5 text-right">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setInspectTarget({
+                              fullName,
+                              verificationId: p.code || p.id,
+                              location: p.stateOfResidency,
+                            })
+                          }
+                          title="View Verification ID"
+                          className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        >
+                          <MoreVertical className="h-4 w-4" />
+                        </button>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </div>
+        </DataState>
       </div>
 
       <VerificationIdModal
-        participant={inspectParticipant}
-        onClose={() => setInspectParticipant(null)}
+        target={inspectTarget}
+        onClose={() => setInspectTarget(null)}
       />
     </div>
   )

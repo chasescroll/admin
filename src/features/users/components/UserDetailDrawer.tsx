@@ -35,18 +35,27 @@ export function UserDetailDrawer({ user }: UserDetailDrawerProps) {
   )
   const queryClient = useQueryClient()
 
-  const { data: eventCount } = useFetchData<number>(
-    user.userId ? API_ENDPOINTS.EVENTS_USER_COUNT(user.userId) : "",
-    "user-event-count",
+  const { data: publicProfile } = useFetchData<IUser>(
+    user.userId ? API_ENDPOINTS.USER_PUBLIC_PROFILE(user.userId) : "",
+    "user-public-profile",
     undefined,
     { enabled: Boolean(user.userId) }
+  )
+
+  const profile = publicProfile ?? user
+
+  const { data: eventCount } = useFetchData<number>(
+    profile.userId ? API_ENDPOINTS.EVENTS_USER_COUNT(profile.userId) : "",
+    "user-event-count",
+    undefined,
+    { enabled: Boolean(profile.userId) }
   )
 
   const { data: eventData, isLoading } = useFetchData<IPagination<IEvent>>(
     API_ENDPOINTS.EVENTS,
     "user-events",
-    { createdBy: user.userId },
-    { enabled: Boolean(user.userId) }
+    { createdBy: profile.userId },
+    { enabled: Boolean(profile.userId) }
   )
 
   const { mutate: applyModeration, isPending } = useMutation({
@@ -74,7 +83,8 @@ export function UserDetailDrawer({ user }: UserDetailDrawerProps) {
   })
 
   const fullName =
-    `${user.firstName ?? ""} ${user.lastName ?? ""}`.trim() || user.username
+    `${profile.firstName ?? ""} ${profile.lastName ?? ""}`.trim() ||
+    profile.username
 
   const resolvedEventCount =
     typeof eventCount === "number"
@@ -92,14 +102,14 @@ export function UserDetailDrawer({ user }: UserDetailDrawerProps) {
     <div className="flex flex-col gap-6 pb-4">
       {/* Profile header */}
       <div className="flex flex-col items-center gap-3 text-center">
-        <UserAvatar user={user} size="xl" />
+        <UserAvatar user={profile} size="xl" />
         <div>
           <h3 className="text-lg font-bold text-slate-900">{fullName}</h3>
-          <p className="text-xs text-slate-500">@{user.username}</p>
+          <p className="text-xs text-slate-500">@{profile.username}</p>
         </div>
         <StatusBadge
-          label={user.active !== false ? "Active Account" : "Suspended"}
-          variant={user.active !== false ? "success" : "danger"}
+          label={profile.active !== false ? "Active Account" : "Suspended"}
+          variant={profile.active !== false ? "success" : "danger"}
         />
       </div>
 
@@ -135,12 +145,12 @@ export function UserDetailDrawer({ user }: UserDetailDrawerProps) {
           <InfoRow
             icon={<Mail className="h-4 w-4" />}
             label="Email Address"
-            value={user.email || "—"}
+            value={profile.email || "—"}
           />
           <InfoRow
             icon={<Phone className="h-4 w-4" />}
             label="Phone Number"
-            value={user.data?.mobilePhone?.value || "Not provided"}
+            value={profile.data?.mobilePhone?.value || "Not provided"}
           />
         </div>
       </div>

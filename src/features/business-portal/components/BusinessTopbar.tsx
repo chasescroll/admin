@@ -6,6 +6,8 @@ import {
   Search,
 } from "lucide-react"
 import { useLocation, useNavigate } from "react-router-dom"
+import { useAdminProfile } from "@/hooks/useAdminProfile"
+import { UserAvatar } from "@/components/shared"
 import { Button } from "@/components/ui/button"
 import { useBusinessPortal } from "../context/BusinessPortalContext"
 
@@ -16,6 +18,7 @@ interface BusinessTopbarProps {
 export function BusinessTopbar({ onOpenMobileMenu }: BusinessTopbarProps) {
   const location = useLocation()
   const navigate = useNavigate()
+  const { admin, fullName } = useAdminProfile()
   const { participants, totalCount, globalSearch, setGlobalSearch } =
     useBusinessPortal()
 
@@ -132,12 +135,10 @@ export function BusinessTopbar({ onOpenMobileMenu }: BusinessTopbarProps) {
 
         {/* Profile pill */}
         <div className="flex items-center gap-2.5 rounded-full py-1 pr-2 pl-1">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">
-            AO
-          </div>
+          <UserAvatar user={admin} name={fullName} size="sm" />
           <div className="hidden flex-col sm:flex">
-            <span className="text-xs font-semibold leading-tight text-slate-900">
-              Adaeze Okafor
+            <span className="max-w-[140px] truncate text-xs font-semibold leading-tight text-slate-900">
+              {fullName}
             </span>
             <span className="text-[10px] leading-tight text-slate-400">
               Super Admin

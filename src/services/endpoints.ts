@@ -11,6 +11,8 @@ export const API_ENDPOINTS = {
   // Users
   USERS_SEARCH: "/user/search-users",
   USERS_INACTIVE: "/user/inactive-users",
+  USER_PRIVATE_PROFILE: "/user/privateprofile",
+  USER_PUBLIC_PROFILE: (userId: string) => `/user/publicprofile/${userId}`,
 
   // Events
   EVENTS: "/events/events",
@@ -35,6 +37,17 @@ export const API_ENDPOINTS = {
   RENTALS_ADMIN_SUSPEND: (rentalId: string) => `/rental/suspend/${rentalId}`,
   BOOKING_ADMIN_ANALYTICS: "/booking/admin/analytics",
   BOOKING_ADMIN_REVENUE: "/booking/admin/revenue",
+
+  // Business Profiles (Participant Onboarding)
+  BUSINESS_PROFILE_CREATE: "/business-profile/create",
+  BUSINESS_PROFILE_SEARCH: "/business-profile/filter",
+  BUSINESS_PROFILE_ANALYTICS: "/business-profile/analytics",
+  BUSINESS_PROFILE_PAYMENT_GRAPH: "/business-profile/analytics/payment-graph",
+  BUSINESS_PROFILE_SINGLE: (id: string) => `/business-profile/single/${id}`,
+  BUSINESS_PROFILE_MARK_PAID: (profileId: string) =>
+    `/business-profile/mark-as-paid/${profileId}`,
+  BUSINESS_PROFILE_ACTIVITY: (businessId: string) =>
+    `/business-profile/activity-logs/${businessId}`,
 
   // Fundraisers (existing)
   FUNDRAISER_SEARCH: "/fund-raiser/search",

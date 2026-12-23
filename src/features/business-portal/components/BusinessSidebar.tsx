@@ -1,3 +1,4 @@
+import { useState } from "react"
 import {
   ArrowLeftRight,
   BriefcaseBusiness,
@@ -8,9 +9,9 @@ import {
   Users,
 } from "lucide-react"
 import { useLocation, useNavigate } from "react-router-dom"
-import Cookies from "js-cookie"
 import toast from "react-hot-toast"
-import { AUTH_TOKEN_COOKIE } from "@/services/httpClient"
+import { useAdminProfile } from "@/hooks/useAdminProfile"
+import { LogoutConfirmModal, UserAvatar } from "@/components/shared"
 import { cn } from "@/lib/utils"
 import { useBusinessPortal } from "../context/BusinessPortalContext"
 
@@ -22,6 +23,8 @@ export function BusinessSidebar({ onNavigate }: BusinessSidebarProps) {
   const location = useLocation()
   const navigate = useNavigate()
   const { totalCount } = useBusinessPortal()
+  const { admin, fullName } = useAdminProfile()
+  const [logoutOpen, setLogoutOpen] = useState(false)
 
   const menuItems = [
     {
@@ -69,12 +72,6 @@ export function BusinessSidebar({ onNavigate }: BusinessSidebarProps) {
     }
     navigate(url)
     onNavigate?.()
-  }
-
-  const handleSignOut = () => {
-    Cookies.remove(AUTH_TOKEN_COOKIE)
-    toast.success("Signed out successfully")
-    navigate("/")
   }
 
   return (
@@ -190,19 +187,17 @@ export function BusinessSidebar({ onNavigate }: BusinessSidebarProps) {
       <div className="p-3.5">
         <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/80 p-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">
-              AO
-            </div>
+            <UserAvatar user={admin} name={fullName} size="md" />
             <div className="min-w-0">
               <p className="truncate text-xs font-semibold text-slate-900">
-                Adaeze Okafor
+                {fullName}
               </p>
               <p className="truncate text-[11px] text-slate-400">Super Admin</p>
             </div>
           </div>
           <button
             type="button"
-            onClick={handleSignOut}
+            onClick={() => setLogoutOpen(true)}
             aria-label="Sign out"
             title="Sign out"
             className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-rose-500 transition-colors hover:bg-rose-50"
@@ -211,6 +206,11 @@ export function BusinessSidebar({ onNavigate }: BusinessSidebarProps) {
           </button>
         </div>
       </div>
+
+      <LogoutConfirmModal
+        open={logoutOpen}
+        onClose={() => setLogoutOpen(false)}
+      />
     </aside>
   )
 }

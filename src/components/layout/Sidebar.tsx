@@ -1,9 +1,10 @@
+import { useState } from "react"
 import { ArrowLeftRight, LogOut } from "lucide-react"
 import { useLocation, useNavigate } from "react-router-dom"
-import Cookies from "js-cookie"
 import toast from "react-hot-toast"
 import { SIDEBAR_NAV_GROUPS } from "@/constants/navigation"
-import { AUTH_TOKEN_COOKIE } from "@/services/httpClient"
+import { useAdminProfile } from "@/hooks/useAdminProfile"
+import { LogoutConfirmModal, UserAvatar } from "@/components/shared"
 import { cn } from "@/lib/utils"
 
 interface SidebarProps {
@@ -13,6 +14,8 @@ interface SidebarProps {
 export function Sidebar({ onNavigate }: SidebarProps) {
   const location = useLocation()
   const navigate = useNavigate()
+  const { admin, fullName } = useAdminProfile()
+  const [logoutOpen, setLogoutOpen] = useState(false)
 
   const isRouteActive = (url: string) => {
     if (url === "/dashboard") {
@@ -28,12 +31,6 @@ export function Sidebar({ onNavigate }: SidebarProps) {
     }
     navigate(url)
     onNavigate?.()
-  }
-
-  const handleSignOut = () => {
-    Cookies.remove(AUTH_TOKEN_COOKIE)
-    toast.success("Signed out successfully")
-    navigate("/")
   }
 
   return (
@@ -130,17 +127,34 @@ export function Sidebar({ onNavigate }: SidebarProps) {
         ))}
       </nav>
 
-      {/* Footer sign out */}
-      <div className="border-t border-slate-100 p-3.5">
-        <button
-          type="button"
-          onClick={handleSignOut}
-          className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-rose-50 hover:text-rose-600"
-        >
-          <LogOut className="h-[18px] w-[18px]" />
-          <span>Sign Out</span>
-        </button>
+      {/* Bottom Profile & Logout Card (matches Business Portal) */}
+      <div className="p-3.5">
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/80 p-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <UserAvatar user={admin} name={fullName} size="md" />
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-slate-900">
+                {fullName}
+              </p>
+              <p className="truncate text-[11px] text-slate-400">Super Admin</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLogoutOpen(true)}
+            aria-label="Sign out"
+            title="Sign out"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-rose-500 transition-colors hover:bg-rose-50"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
       </div>
+
+      <LogoutConfirmModal
+        open={logoutOpen}
+        onClose={() => setLogoutOpen(false)}
+      />
     </aside>
   )
 }
